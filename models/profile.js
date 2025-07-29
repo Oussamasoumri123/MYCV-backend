@@ -1,41 +1,119 @@
 const connection = require("../config/oracle.config")
 const oracledb = require("oracledb")
+const Experience = require("./experience")
+const Formation = require("./formation")
+
+// Helper functions to load profile associations
+const loadProfileCompetences = async (profileId) => {
+  const conn = await connection();
+  try {
+    const result = await conn.execute(
+      `SELECT c.id, c.competenceName, c.competenceName_en
+       FROM competences c
+       JOIN profile_competences pc ON c.id = pc.competence_id
+       WHERE pc.profile_id = :profileId`,
+      { profileId },
+      { outFormat: oracledb.OBJECT }
+    );
+    return result.rows.map(row => ({
+      id: row.ID,
+      competenceName: row.COMPETENCENAME,
+      competenceName_en: row.COMPETENCENAME_EN
+    }));
+  } finally {
+    await conn.close();
+  }
+};
+
+const loadProfileExpertiseLogicielles = async (profileId) => {
+  const conn = await connection();
+  try {
+    const result = await conn.execute(
+      `SELECT el.id, el.expertiseName, el.expertiseName_en
+       FROM expertise_logicielles el
+       JOIN profile_exp_logicielles pel ON el.id = pel.expertise_logicielle_id
+       WHERE pel.profile_id = :profileId`,
+      { profileId },
+      { outFormat: oracledb.OBJECT }
+    );
+    return result.rows.map(row => ({
+      id: row.ID,
+      expertiseName: row.EXPERTISENAME,
+      expertiseName_en: row.EXPERTISENAME_EN
+    }));
+  } finally {
+    await conn.close();
+  }
+};
+
+const loadProfileExpertiseMetiers = async (profileId) => {
+  const conn = await connection();
+  try {
+    const result = await conn.execute(
+      `SELECT em.id, em.expertiseName, em.expertiseName_en
+       FROM expertise_metiers em
+       JOIN profile_exp_metiers pem ON em.id = pem.expertise_metier_id
+       WHERE pem.profile_id = :profileId`,
+      { profileId },
+      { outFormat: oracledb.OBJECT }
+    );
+    return result.rows.map(row => ({
+      id: row.ID,
+      expertiseName: row.EXPERTISENAME,
+      expertiseName_en: row.EXPERTISENAME_EN
+    }));
+  } finally {
+    await conn.close();
+  }
+};
+
+const loadProfileExpertiseTechniques = async (profileId) => {
+  const conn = await connection();
+  try {
+    const result = await conn.execute(
+      `SELECT et.id, et.expertiseName, et.expertiseName_en
+       FROM expertise_techniques et
+       JOIN profile_exp_techniques pet ON et.id = pet.expertise_technique_id
+       WHERE pet.profile_id = :profileId`,
+      { profileId },
+      { outFormat: oracledb.OBJECT }
+    );
+    return result.rows.map(row => ({
+      id: row.ID,
+      expertiseName: row.EXPERTISENAME,
+      expertiseName_en: row.EXPERTISENAME_EN
+    }));
+  } finally {
+    await conn.close();
+  }
+};
 
 module.exports.createProfile = async (profileData) => {
   const conn = await connection()
   try {
-    // Convert string 'null' to actual null for database insertion for foreign keys
-    const poste_id = profileData.poste_id === "null" ? null : profileData.poste_id
-    const grade_id = profileData.grade_id === "null" ? null : profileData.grade_id
-    const metier_id = profileData.metier_id === "null" ? null : profileData.metier_id
-
-    // Handle experienceYears and description similarly
-    const experienceYears = profileData.experienceYears === "null" ? null : profileData.experienceYears
-    const description = profileData.description === "undefined" ? null : profileData.description
-
-    if (experienceYears !== null && isNaN(Number(experienceYears))) throw new Error("Invalid experienceYears value")
+    // Clean up foreign key references
+    const poste_id = profileData.poste_id && profileData.poste_id !== "null" ? profileData.poste_id : null;
+    const grade_id = profileData.grade_id && profileData.grade_id !== "null" ? profileData.grade_id : null;
+    const metier_id = profileData.metier_id && profileData.metier_id !== "null" ? profileData.metier_id : null;
+    const description = profileData.description === "undefined" ? null : profileData.description;
 
     const dataToInsert = {
       ...profileData,
-      experienceYears,
       poste_id,
       grade_id,
       metier_id,
-      description, // Use the cleaned description
+      description,
     }
 
+    // Updated SQL to include all existing columns
     const insertSQL = `
       INSERT INTO profiles (
         id, user_id, cvLanguage, description, experienceYears,
-        langues, formations, formations_en,
-        expSignificatives, expSignificatives_en,
-        poste_id, grade_id, metier_id, images,
+        langues, poste_id, grade_id, metier_id, images,
         createdAt, updatedAt
       ) VALUES (
         :id, :user_id, :cvLanguage, :description, :experienceYears,
-        :langues, :formations, :formations_en,
-        :expSignificatives, :expSignificatives_en,
-        :poste_id, :grade_id, :metier_id, :images,
+        :langues, :poste_id, :grade_id, :metier_id, :images,
         CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
       )
     `
@@ -65,7 +143,38 @@ module.exports.getProfileByUserId = async (userId) => {
       { userId },
       { outFormat: oracledb.OBJECT }
     )
-    return result.rows[0]
+    const profile = result.rows[0];
+    if (profile) {
+      // Load experiences from new relational tables
+      const experiencesFr = await Experience.findByProfileAndLanguage(profile.ID, 'fr');
+      const experiencesEn = await Experience.findByProfileAndLanguage(profile.ID, 'en');
+      
+      // Load formations from new relational tables
+      const formationsFr = await Formation.findByProfileAndLanguage(profile.ID, 'fr');
+      const formationsEn = await Formation.findByProfileAndLanguage(profile.ID, 'en');
+      
+      profile.expSignificatives = experiencesFr;
+      profile.expSignificatives_en = experiencesEn;
+      profile.formations = formationsFr;
+      profile.formations_en = formationsEn;
+      
+      // Load competences and expertises from new relational tables
+      profile.competences = await loadProfileCompetences(profile.ID);
+      profile.expLogicielles = await loadProfileExpertiseLogicielles(profile.ID);
+      profile.expMetiers = await loadProfileExpertiseMetiers(profile.ID);
+      profile.expTechniques = await loadProfileExpertiseTechniques(profile.ID);
+      
+      // Parse other important fields that might need conversion
+      if (profile.LANGUES) {
+        try { profile.langues = JSON.parse(profile.LANGUES); } catch { profile.langues = {}; }
+      }
+      
+      // Map Oracle uppercase column names to camelCase for frontend compatibility
+      if (profile.EXPERIENCEYEARS !== undefined) {
+        profile.experienceYears = profile.EXPERIENCEYEARS;
+      }
+    }
+    return profile;
   } finally {
     await conn.close()
   }
@@ -75,56 +184,85 @@ module.exports.getProfileById = async (id) => {
   const conn = await connection()
   try {
     const result = await conn.execute(`SELECT * FROM profiles WHERE id = :id`, { id }, { outFormat: oracledb.OBJECT })
-    return result.rows[0]
+    const profile = result.rows[0];
+    if (profile) {
+      // Load experiences from new relational tables
+      const experiencesFr = await Experience.findByProfileAndLanguage(profile.ID, 'fr');
+      const experiencesEn = await Experience.findByProfileAndLanguage(profile.ID, 'en');
+      
+      // Load formations from new relational tables
+      const formationsFr = await Formation.findByProfileAndLanguage(profile.ID, 'fr');
+      const formationsEn = await Formation.findByProfileAndLanguage(profile.ID, 'en');
+      
+      profile.expSignificatives = experiencesFr;
+      profile.expSignificatives_en = experiencesEn;
+      profile.formations = formationsFr;
+      profile.formations_en = formationsEn;
+      
+      // Load competences and expertises from new relational tables
+      profile.competences = await loadProfileCompetences(profile.ID);
+      profile.expLogicielles = await loadProfileExpertiseLogicielles(profile.ID);
+      profile.expMetiers = await loadProfileExpertiseMetiers(profile.ID);
+      profile.expTechniques = await loadProfileExpertiseTechniques(profile.ID);
+      
+      // Parse other important fields that might need conversion
+      if (profile.LANGUES) {
+        try { profile.langues = JSON.parse(profile.LANGUES); } catch { profile.langues = {}; }
+      }
+      
+      // Map Oracle uppercase column names to camelCase for frontend compatibility
+      if (profile.EXPERIENCEYEARS !== undefined) {
+        profile.experienceYears = profile.EXPERIENCEYEARS;
+      }
+    }
+    return profile;
   } finally {
     await conn.close()
   }
 }
 
 module.exports.updateProfile = async (id, profileData) => {
-  const conn = await connection()
+  const conn = await connection();
   try {
-    // Convert string 'null' to actual null for database insertion for foreign keys
-    const poste_id = profileData.poste_id === "null" ? null : profileData.poste_id
-    const grade_id = profileData.grade_id === "null" ? null : profileData.grade_id
-    const metier_id = profileData.metier_id === "null" ? null : profileData.metier_id
-    const experienceYears = profileData.experienceYears === "null" ? null : profileData.experienceYears
-    const description = profileData.description === "undefined" ? null : profileData.description
+    // Clean up foreign key references
+    const poste_id = profileData.poste_id && profileData.poste_id !== "null" ? profileData.poste_id : null;
+    const grade_id = profileData.grade_id && profileData.grade_id !== "null" ? profileData.grade_id : null;
+    const metier_id = profileData.metier_id && profileData.metier_id !== "null" ? profileData.metier_id : null;
+    const description = profileData.description === "undefined" ? null : profileData.description;
 
     const dataToUpdate = {
-      ...profileData,
-      experienceYears,
+      cvLanguage: profileData.cvLanguage,
+      description,
+      experienceYears: profileData.experienceYears,
+      langues: profileData.langues,
       poste_id,
       grade_id,
       metier_id,
-      description,
-      id, // Ensure ID is included for the WHERE clause
-    }
+      images: profileData.images,
+      id,
+    };
 
+    // Updated SQL to include experienceYears
     const updateSQL = `
       UPDATE profiles SET
         cvLanguage = :cvLanguage,
         description = :description,
         experienceYears = :experienceYears,
         langues = :langues,
-        formations = :formations,
-        formations_en = :formations_en,
-        expSignificatives = :expSignificatives,
-        expSignificatives_en = :expSignificatives_en,
         poste_id = :poste_id,
         grade_id = :grade_id,
         metier_id = :metier_id,
         images = :images,
         updatedAt = CURRENT_TIMESTAMP
       WHERE id = :id
-    `
-    const result = await conn.execute(updateSQL, dataToUpdate) // Use dataToUpdate
-    await conn.commit()
-    return result.rowsAffected > 0
+    `;
+    const result = await conn.execute(updateSQL, dataToUpdate);
+    await conn.commit();
+    return result.rowsAffected > 0;
   } catch (err) {
-    throw err
+    throw err;
   } finally {
-    await conn.close()
+    await conn.close();
   }
 }
 

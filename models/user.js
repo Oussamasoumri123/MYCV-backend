@@ -1,4 +1,5 @@
 const connection = require('../config/oracle.config');
+const oracledb = require('oracledb');
 
 module.exports.createUser = async (userData) => {
   const conn = await connection();
@@ -17,7 +18,7 @@ module.exports.createUser = async (userData) => {
 module.exports.getUserByEmail = async (email) => {
   const conn = await connection();
   try {
-    const result = await conn.execute('SELECT * FROM users WHERE email = :email', { email });
+    const result = await conn.execute('SELECT * FROM users WHERE email = :email', { email }, { outFormat: oracledb.OBJECT });
     return result.rows[0];
   } finally {
     await conn.close();
@@ -37,7 +38,7 @@ module.exports.getAllUsers = async () => {
 module.exports.getUserById = async (id) => {
   const conn = await connection();
   try {
-    const result = await conn.execute('SELECT * FROM users WHERE id = :id', { id });
+    const result = await conn.execute('SELECT * FROM users WHERE id = :id', { id }, { outFormat: oracledb.OBJECT });
     return result.rows[0];
   } finally {
     await conn.close();

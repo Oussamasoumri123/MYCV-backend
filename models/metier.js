@@ -28,6 +28,7 @@ class Metier {
       const result = await conn.execute(sql, { search: `%${searchTerm.toLowerCase()}%` });
       return result.rows.map(row => ({
         id: row[0],
+        _id: row[0], // for compatibility with frontend, but id is the numeric one
         metierName: row[1],
         metierName_en: row[2],
         createdAt: row[3],

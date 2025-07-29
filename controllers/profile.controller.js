@@ -8,6 +8,8 @@ const {
 } = require("../models/profile")
 const { getUserByEmail, getUserById } = require("../models/user")
 const { sendNotificationMailForUpdatingForAllCollectionMembers } = require("../services/emailService")
+const { replaceExperiencesForProfile } = require("./experience.controller")
+const Formation = require("../models/formation")
 const { v4: uuidv4 } = require("uuid")
 const PDFDocument = require("pdfkit")
 const archiver = require("archiver")
@@ -15,6 +17,106 @@ const fs = require("fs")
 const path = require("path")
 const nodemailer = require("nodemailer")
 const connection = require("../config/oracle.config")
+
+// Helper functions for managing profile-expertise associations
+const replaceProfileCompetences = async (profileId, competenceIds) => {
+  console.log('DEBUG: replaceProfileCompetences called with:', { profileId, competenceIds });
+  if (!competenceIds || !Array.isArray(competenceIds)) return;
+  
+  const conn = await connection();
+  try {
+    // Remove existing associations
+    const deleteResult = await conn.execute('DELETE FROM profile_competences WHERE profile_id = :profileId', { profileId });
+    console.log('DEBUG: Deleted', deleteResult.rowsAffected, 'existing competences associations');
+    
+    // Add new associations
+    for (const competenceId of competenceIds) {
+      if (competenceId) {
+        const insertResult = await conn.execute(
+          'INSERT INTO profile_competences (profile_id, competence_id) VALUES (:profileId, :competenceId)',
+          { profileId, competenceId }
+        );
+        console.log('DEBUG: Inserted competence association:', { profileId, competenceId });
+      }
+    }
+    await conn.commit();
+    console.log('DEBUG: Competences associations committed successfully');
+  } catch (error) {
+    console.error('DEBUG: Error in replaceProfileCompetences:', error);
+    throw error;
+  } finally {
+    await conn.close();
+  }
+};
+
+const replaceProfileExpertiseLogicielles = async (profileId, expertiseIds) => {
+  if (!expertiseIds || !Array.isArray(expertiseIds)) return;
+  
+  const conn = await connection();
+  try {
+    // Remove existing associations
+    await conn.execute('DELETE FROM profile_exp_logicielles WHERE profile_id = :profileId', { profileId });
+    
+    // Add new associations
+    for (const expertiseId of expertiseIds) {
+      if (expertiseId) {
+        await conn.execute(
+          'INSERT INTO profile_exp_logicielles (profile_id, expertise_logicielle_id) VALUES (:profileId, :expertiseId)',
+          { profileId, expertiseId }
+        );
+      }
+    }
+    await conn.commit();
+  } finally {
+    await conn.close();
+  }
+};
+
+const replaceProfileExpertiseMetiers = async (profileId, expertiseIds) => {
+  if (!expertiseIds || !Array.isArray(expertiseIds)) return;
+  
+  const conn = await connection();
+  try {
+    // Remove existing associations
+    await conn.execute('DELETE FROM profile_exp_metiers WHERE profile_id = :profileId', { profileId });
+    
+    // Add new associations
+    for (const expertiseId of expertiseIds) {
+      if (expertiseId) {
+        await conn.execute(
+          'INSERT INTO profile_exp_metiers (profile_id, expertise_metier_id) VALUES (:profileId, :expertiseId)',
+          { profileId, expertiseId }
+        );
+      }
+    }
+    await conn.commit();
+  } finally {
+    await conn.close();
+  }
+};
+
+const replaceProfileExpertiseTechniques = async (profileId, expertiseIds) => {
+  if (!expertiseIds || !Array.isArray(expertiseIds)) return;
+  
+  const conn = await connection();
+  try {
+    // Remove existing associations
+    await conn.execute('DELETE FROM profile_exp_techniques WHERE profile_id = :profileId', { profileId });
+    
+    // Add new associations
+    for (const expertiseId of expertiseIds) {
+      if (expertiseId) {
+        await conn.execute(
+          'INSERT INTO profile_exp_techniques (profile_id, expertise_technique_id) VALUES (:profileId, :expertiseId)',
+          { profileId, expertiseId }
+        );
+      }
+    }
+    await conn.commit();
+  } finally {
+    await conn.close();
+  }
+};
 
 // Use your existing Mailtrap configuration
 const transport = nodemailer.createTransport({
@@ -114,6 +216,7 @@ module.exports.getProfiles = async (req, res, next) => {
       grade: row[19]
         ? {
             _id: row[19],
+            id: row[19],
             gradeName: row[20],
             gradeName_en: row[21],
           }
@@ -121,6 +224,7 @@ module.exports.getProfiles = async (req, res, next) => {
       metier: row[22]
         ? {
             _id: row[22],
+            id: row[22],
             metierName: row[23],
             metierName_en: row[24],
           }
@@ -128,6 +232,7 @@ module.exports.getProfiles = async (req, res, next) => {
       poste: row[25]
         ? {
             _id: row[25],
+            id: row[25],
             name: row[26], // Note: using 'name' to match frontend expectations
             posteName: row[26],
             posteName_en: row[27],
@@ -145,7 +250,7 @@ module.exports.getProfiles = async (req, res, next) => {
       NbrMetierDistinct: stats.distinctMetiers,
     })
   } catch (error) {
-    console.error("Error fetching profiles for dashboard:", error)
+    
     res.status(500).json({
       success: false,
       message: "Failed to fetch profiles data",
@@ -245,6 +350,7 @@ module.exports.getProfileForPreview = async (req, res, next) => {
       grade: row[18]
         ? {
             _id: row[18],
+            id: row[18],
             gradeName: row[19],
             gradeName_en: row[20],
           }
@@ -252,6 +358,7 @@ module.exports.getProfileForPreview = async (req, res, next) => {
       metier: row[21]
         ? {
             _id: row[21],
+            id: row[21],
             metierName: row[22],
             metierName_en: row[23],
           }
@@ -259,6 +366,7 @@ module.exports.getProfileForPreview = async (req, res, next) => {
       poste: row[24]
         ? {
             _id: row[24],
+            id: row[24],
             posteName: row[25],
             posteName_en: row[26],
           }
@@ -273,7 +381,7 @@ module.exports.getProfileForPreview = async (req, res, next) => {
       profile: profileData,
     })
   } catch (error) {
-    console.error("Error fetching profile for preview:", error)
+    
     res.status(500).json({
       success: false,
       message: "Failed to fetch profile data",
@@ -312,7 +420,7 @@ module.exports.getProfilesWithName = async (req, res, next) => {
       profiles,
     })
   } catch (err) {
-    console.error("Error in getProfilesWithName:", err)
+    
 
     if (err.errorNum === 904) {
       return res.status(500).json({
@@ -334,6 +442,8 @@ module.exports.addProfile = async (req, res, next) => {
     const userId = req.user.id
     const profileData = req.body
 
+    console.log('DEBUG: Full request body received:', JSON.stringify(profileData, null, 2));
+
     const existingProfile = await getProfileByUserId(userId)
     if (existingProfile) {
       return res.status(400).json({ message: "Profile already exists for this user" })
@@ -347,19 +457,150 @@ module.exports.addProfile = async (req, res, next) => {
       description: profileData.description || null,
       experienceYears: profileData.experienceYears || null,
       langues: JSON.stringify(profileData.langues || { FR: false, IT: false, EN: false, DE: false, ES: false }),
-      formations: JSON.stringify(profileData.formations || [{ type: "", libelle: "" }]),
-      formations_en: JSON.stringify(profileData.formations_en || [{ type: "", libelle: "" }]),
-      expSignificatives: JSON.stringify(profileData.expSignificatives || []),
-      expSignificatives_en: JSON.stringify(profileData.expSignificatives_en || []),
       poste_id: profileData.poste_id || null,
       grade_id: profileData.grade_id || null,
       metier_id: profileData.metier_id || null,
       images: profileData.images || null,
     })
 
+    // Handle experience data separately using the new system
+    // Parse experience data if it comes as JSON string
+    let expSignificativesFr = profileData.expSignificatives;
+    let expSignificativesEn = profileData.expSignificatives_en;
+    
+    if (typeof expSignificativesFr === 'string') {
+      try {
+        expSignificativesFr = JSON.parse(expSignificativesFr);
+      } catch (e) {
+        expSignificativesFr = [];
+      }
+    }
+    
+    if (typeof expSignificativesEn === 'string') {
+      try {
+        expSignificativesEn = JSON.parse(expSignificativesEn);
+      } catch (e) {
+        expSignificativesEn = [];
+      }
+    }
+    
+    if (expSignificativesFr && Array.isArray(expSignificativesFr) && expSignificativesFr.length > 0) {
+      try {
+        await replaceExperiencesForProfile(profileId, expSignificativesFr, 'fr');
+      } catch (error) {
+        // Experience creation failed, but continue with profile creation
+      }
+    }
+    
+    if (expSignificativesEn && Array.isArray(expSignificativesEn) && expSignificativesEn.length > 0) {
+      try {
+        await replaceExperiencesForProfile(profileId, expSignificativesEn, 'en');
+      } catch (error) {
+        // Experience creation failed, but continue with profile creation
+      }
+    }
+
+    // Handle formations data separately using the new system
+    if (profileData.formations || profileData.formations_en) {
+      try {
+        await replaceFormationsForProfile(profileId, profileData.formations, profileData.formations_en);
+      } catch (error) {
+        // Formation creation failed, but continue with profile creation
+      }
+    }
+
+    // Handle competences and expertises associations
+    try {
+      console.log('DEBUG: Profile data received:', {
+        competences: profileData.competences,
+        expLogicielles: profileData.expLogicielles,
+        expMetiers: profileData.expMetiers,
+        expTechniques: profileData.expTechniques
+      });
+
+      // Handle competences
+      let competences = profileData.competences;
+      if (typeof competences === 'string') {
+        try {
+          competences = JSON.parse(competences);
+        } catch (e) {
+          console.log('Failed to parse competences JSON:', e);
+          competences = null;
+        }
+      }
+      if (competences && Array.isArray(competences)) {
+        const competenceIds = competences.map(comp => 
+          typeof comp === 'object' ? comp.id || comp._id : comp
+        ).filter(id => id);
+        console.log('DEBUG: Processing competences:', competenceIds);
+        await replaceProfileCompetences(profileId, competenceIds);
+      }
+
+      // Handle expertise logicielles (frontend sends as expLogicielles)
+      let expLogicielles = profileData.expLogicielles;
+      if (typeof expLogicielles === 'string') {
+        try {
+          expLogicielles = JSON.parse(expLogicielles);
+        } catch (e) {
+          console.log('Failed to parse expLogicielles JSON:', e);
+          expLogicielles = null;
+        }
+      }
+      if (expLogicielles && Array.isArray(expLogicielles)) {
+        const expertiseIds = expLogicielles.map(exp => 
+          typeof exp === 'object' ? exp.id || exp._id : exp
+        ).filter(id => id);
+        console.log('DEBUG: Processing expLogicielles:', expertiseIds);
+        await replaceProfileExpertiseLogicielles(profileId, expertiseIds);
+      }
+
+      // Handle expertise metiers (frontend sends as expMetiers)
+      let expMetiers = profileData.expMetiers;
+      if (typeof expMetiers === 'string') {
+        try {
+          expMetiers = JSON.parse(expMetiers);
+        } catch (e) {
+          console.log('Failed to parse expMetiers JSON:', e);
+          expMetiers = null;
+        }
+      }
+      if (expMetiers && Array.isArray(expMetiers)) {
+        const expertiseIds = expMetiers.map(exp => 
+          typeof exp === 'object' ? exp.id || exp._id : exp
+        ).filter(id => id);
+        console.log('DEBUG: Processing expMetiers:', expertiseIds);
+        await replaceProfileExpertiseMetiers(profileId, expertiseIds);
+      }
+
+      // Handle expertise techniques (frontend sends as expTechniques)
+      let expTechniques = profileData.expTechniques;
+      if (typeof expTechniques === 'string') {
+        try {
+          expTechniques = JSON.parse(expTechniques);
+        } catch (e) {
+          console.log('Failed to parse expTechniques JSON:', e);
+          expTechniques = null;
+        }
+      }
+      if (expTechniques && Array.isArray(expTechniques)) {
+        const expertiseIds = expTechniques.map(exp => 
+          typeof exp === 'object' ? exp.id || exp._id : exp
+        ).filter(id => id);
+        console.log('DEBUG: Processing expTechniques:', expertiseIds);
+        await replaceProfileExpertiseTechniques(profileId, expertiseIds);
+      }
+    } catch (error) {
+      console.error('DEBUG: Error in competences/expertises processing:', error);
+      // Expertise associations failed, but continue with profile creation
+    }
+
+    // Return the complete profile with associations
+    const profileWithAssociations = await getProfileByUserId(profileData.user_id);
+    
     res.status(201).json({
       message: "Profile created successfully",
       profileId,
+      ...profileWithAssociations
     })
   } catch (err) {
     next(err)
@@ -375,13 +616,24 @@ module.exports.getUserProfile = async (req, res, next) => {
       return res.status(404).json({ message: "Profile not found" })
     }
 
+    console.log('DEBUG: Profile loaded with associations:', {
+      competences: profile.competences?.length || 0,
+      expLogicielles: profile.expLogicielles?.length || 0,
+      expMetiers: profile.expMetiers?.length || 0,
+      expTechniques: profile.expTechniques?.length || 0,
+    });
+
     const formattedProfile = {
       ...profile,
       langues: profile.LANGUES ? JSON.parse(profile.LANGUES) : {},
-      formations: profile.FORMATIONS ? JSON.parse(profile.FORMATIONS) : [],
-      formations_en: profile.FORMATIONS_EN ? JSON.parse(profile.FORMATIONS_EN) : [],
-      expSignificatives: profile.EXP_SIGNIFICATIVES ? JSON.parse(profile.EXP_SIGNIFICATIVES) : [],
-      expSignificatives_en: profile.EXP_SIGNIFICATIVES_EN ? JSON.parse(profile.EXP_SIGNIFICATIVES_EN) : [],
+      formations: profile.formations || [],
+      formations_en: profile.formations_en || [],
+      expSignificatives: profile.expSignificatives || [],
+      expSignificatives_en: profile.expSignificatives_en || [],
+      competences: profile.competences || [],
+      expLogicielles: profile.expLogicielles || [],
+      expMetiers: profile.expMetiers || [],
+      expTechniques: profile.expTechniques || [],
     }
 
     res.json(formattedProfile)
@@ -399,17 +651,84 @@ module.exports.updateUserProfile = async (req, res, next) => {
       return res.status(404).json({ message: "Profile not found" })
     }
 
-    const updated = await updateProfile(profile.ID, {
-      ...req.body,
+    // Map frontend fields to DB columns and only send expected fields
+    // Always extract the numeric id for poste, grade, and metier (handle both object and primitive cases)
+    const getId = (val) => {
+      if (!val) return null;
+      if (typeof val === 'object' && val.id !== undefined) return val.id;
+      return val;
+    };
+    const payload = {
+      cvLanguage: req.body.cvLanguage,
+      description: req.body.description,
+      experienceYears: req.body.experienceYears,
       langues: JSON.stringify(req.body.langues),
       formations: JSON.stringify(req.body.formations),
       formations_en: JSON.stringify(req.body.formations_en),
-      expSignificatives: JSON.stringify(req.body.expSignificatives),
-      expSignificatives_en: JSON.stringify(req.body.expSignificatives_en),
-    })
+      poste_id: getId(req.body.poste),
+      grade_id: getId(req.body.grade),
+      metier_id: getId(req.body.metier),
+      images: req.body.images
+    };
+    
+    // Update profile basic data (excluding experiences)
+    const updated = await updateProfile(profile.ID, payload)
 
     if (!updated) {
       return res.status(400).json({ message: "Failed to update profile" })
+    }
+
+    // Update experiences using new relational system
+    if (req.body.expSignificatives || req.body.expSignificatives_en) {
+      if (req.body.expSignificatives && Array.isArray(req.body.expSignificatives)) {
+        await replaceExperiencesForProfile(profile.ID, req.body.expSignificatives, 'fr');
+      }
+      
+      if (req.body.expSignificatives_en && Array.isArray(req.body.expSignificatives_en)) {
+        await replaceExperiencesForProfile(profile.ID, req.body.expSignificatives_en, 'en');
+      }
+    }
+
+    // Update formations using new relational system
+    if (req.body.formations || req.body.formations_en) {
+      await replaceFormationsForProfile(profile.ID, req.body.formations, req.body.formations_en);
+    }
+
+    // Update competences and expertises associations
+    try {
+      // Handle competences
+      if (req.body.competences !== undefined) {
+        const competenceIds = Array.isArray(req.body.competences) 
+          ? req.body.competences.map(comp => typeof comp === 'object' ? comp.id : comp).filter(id => id)
+          : [];
+        await replaceProfileCompetences(profile.ID, competenceIds);
+      }
+
+      // Handle expertise logicielles (frontend sends as expLogicielles)
+      if (req.body.expLogicielles !== undefined) {
+        const expertiseIds = Array.isArray(req.body.expLogicielles)
+          ? req.body.expLogicielles.map(exp => typeof exp === 'object' ? exp.id : exp).filter(id => id)
+          : [];
+        await replaceProfileExpertiseLogicielles(profile.ID, expertiseIds);
+      }
+
+      // Handle expertise metiers (frontend sends as expMetiers)
+      if (req.body.expMetiers !== undefined) {
+        const expertiseIds = Array.isArray(req.body.expMetiers)
+          ? req.body.expMetiers.map(exp => typeof exp === 'object' ? exp.id : exp).filter(id => id)
+          : [];
+        await replaceProfileExpertiseMetiers(profile.ID, expertiseIds);
+      }
+
+      // Handle expertise techniques (frontend sends as expTechniques)
+      if (req.body.expTechniques !== undefined) {
+        const expertiseIds = Array.isArray(req.body.expTechniques)
+          ? req.body.expTechniques.map(exp => typeof exp === 'object' ? exp.id : exp).filter(id => id)
+          : [];
+        await replaceProfileExpertiseTechniques(profile.ID, expertiseIds);
+      }
+    } catch (error) {
+      // Expertise associations failed, but continue with profile update
     }
 
     res.json({ message: "Profile updated successfully" })
@@ -482,7 +801,7 @@ const generateProfilePDF = async (profile, user) => {
             yPosition += 40
           }
         } catch (e) {
-          console.error("Error parsing languages:", e)
+          // Error parsing languages, skip this section
         }
       }
 
@@ -503,7 +822,7 @@ const generateProfilePDF = async (profile, user) => {
             yPosition += 20
           }
         } catch (e) {
-          console.error("Error parsing formations:", e)
+          // Error parsing formations, skip this section
         }
       }
 
@@ -523,7 +842,7 @@ const generateProfilePDF = async (profile, user) => {
             })
           }
         } catch (e) {
-          console.error("Error parsing experience:", e)
+          // Error parsing experience, skip this section
         }
       }
 
@@ -565,7 +884,6 @@ const createCVZip = async (emails, zipTitle) => {
             }
           }
         } catch (error) {
-          console.error(`Error generating PDF for email ${email}:`, error)
           // Continue with other profiles even if one fails
         }
       }
@@ -621,7 +939,7 @@ module.exports.sendEmailWithZip = async (req, res) => {
       profilesCount: selectedProfile.length,
     })
   } catch (error) {
-    console.error("Error sending email with ZIP:", error)
+    
     res.status(500).json({
       success: false,
       message: "Failed to send email",
@@ -662,7 +980,7 @@ module.exports.notifyUpdateAllInCollection = async (req, res, next) => {
       usersNotified: users.length,
     })
   } catch (error) {
-    console.error("Error sending notification emails:", error)
+    
     res.status(500).json({
       success: false,
       message: "Failed to send notification emails",
@@ -698,7 +1016,7 @@ module.exports.notifyUpdate = async (req, res, next) => {
       },
     })
   } catch (error) {
-    console.error("Error sending notification:", error)
+    
     res.status(500).json({
       success: false,
       message: "Erreur lors de l'envoi de la notification",
@@ -728,7 +1046,7 @@ module.exports.updateUserFlag = async (req, res, next) => {
 
     res.json({ message: "Profile archived successfully" })
   } catch (error) {
-    console.error("Error archiving profile:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
@@ -794,7 +1112,7 @@ module.exports.getArchivedProfiles = async (req, res, next) => {
 
     res.json(profiles)
   } catch (error) {
-    console.error("Error getting archived profiles:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
@@ -822,7 +1140,7 @@ module.exports.restoreProfile = async (req, res, next) => {
 
     res.json({ message: "Profile restored successfully" })
   } catch (error) {
-    console.error("Error restoring profile:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
@@ -850,9 +1168,40 @@ module.exports.deleteProfilePermanently = async (req, res, next) => {
 
     res.json({ message: "Profile deleted permanently" })
   } catch (error) {
-    console.error("Error deleting profile permanently:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
   }
 }
+
+// Replace formations for a profile
+const replaceFormationsForProfile = async (profileId, formations, formations_en) => {
+  try {
+    // Handle French formations
+    if (typeof formations === 'string') {
+      formations = JSON.parse(formations);
+    }
+    if (formations && formations.length > 0) {
+      await Formation.replaceFormationsForProfile(profileId, formations, 'fr');
+    } else {
+      await Formation.replaceFormationsForProfile(profileId, [], 'fr');
+    }
+
+    // Handle English formations
+    if (typeof formations_en === 'string') {
+      formations_en = JSON.parse(formations_en);
+    }
+    if (formations_en && formations_en.length > 0) {
+      await Formation.replaceFormationsForProfile(profileId, formations_en, 'en');
+    } else {
+      await Formation.replaceFormationsForProfile(profileId, [], 'en');
+    }
+
+    return true;
+  } catch (error) {
+    throw error;
+  }
+};
+
+module.exports.replaceFormationsForProfile = replaceFormationsForProfile;

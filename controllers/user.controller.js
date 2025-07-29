@@ -64,19 +64,22 @@ module.exports.login = async (req, res, next) => {
       return res.status(404).json({ message: "No account associated with this email" })
     }
 
-    // Assuming user[8] is the flag for account activation
-    if (user[8] === 0) {
-      return res.status(403).json({ message: "Account not activated" })
+    // Check if account is activated (FLAG should be 1 for activated accounts)
+    if (user.FLAG === 0) {
+      return res.status(403).json({ 
+        message: "Account not activated. Please check your email to activate your account."
+      })
     }
 
-    // Assuming user[6] is the hashed password
-    const passwordIsValid = await bcrypt.compare(password, user[6])
+    // Verify password
+    const passwordIsValid = await bcrypt.compare(password, user.PASSWORD)
+    
     if (!passwordIsValid) {
       return res.status(400).json({ message: "Invalid email or password" })
     }
 
-    // Assuming user[0] is user ID, user[7] is user type
-    const token = jwt.sign({ id: user[0], type: user[7] }, secret, { expiresIn: "1h" })
+    // Create JWT token
+    const token = jwt.sign({ id: user.ID, type: user.TYPE }, secret, { expiresIn: "1h" })
 
     // Set the JWT as a secure, HTTP-only cookie
     res.cookie("jwt", token, {
@@ -90,9 +93,10 @@ module.exports.login = async (req, res, next) => {
     res.json({
       message: "Login successful",
       token,
-      userType: user[7], // Return user type
+      userType: user.TYPE, // Return user type
     })
   } catch (err) {
+    
     next(err)
   }
 }
@@ -166,26 +170,33 @@ module.exports.deleteUser = async (req, res, next) => {
 module.exports.getLoggedInUser = async (req, res, next) => {
   try {
     const userId = req.user.id // Comes from JWT payload
-    const user = await getUserById(userId) // This returns an array-like object from Oracle
+    const user = await getUserById(userId) // This now returns an object from Oracle
 
     if (!user) {
       return res.status(404).json({ message: "User not found" })
     }
 
-    // Format basic user data from the array-like Oracle result
+    // Format basic user data from the Oracle object result
     const userData = {
-      id: user[0],
-      prenom: user[1],
-      nom: user[2],
-      email: user[3],
-      pays: user[4],
-      telephone: user[5],
-      type: user[7],
-      flag: user[8],
+      id: user.ID,
+      prenom: user.PRENOM,
+      nom: user.NOM,
+      email: user.EMAIL,
+      pays: user.PAYS,
+      telephone: user.TELEPHONE,
+      type: user.TYPE,
+      flag: user.FLAG,
     }
 
     // NEW: Fetch user's profile
     const userProfile = await getProfileByUserId(userId)
+
+    console.log('DEBUG: getLoggedInUser profile associations:', {
+      competences: userProfile?.competences?.length || 0,
+      expLogicielles: userProfile?.expLogicielles?.length || 0,
+      expMetiers: userProfile?.expMetiers?.length || 0,
+      expTechniques: userProfile?.expTechniques?.length || 0,
+    });
 
     // NEW: If a profile exists, format it and add to the response
     if (userProfile) {
@@ -201,12 +212,24 @@ module.exports.getLoggedInUser = async (req, res, next) => {
         description: userProfile.DESCRIPTION,
         experienceYears: userProfile.EXPERIENCEYEARS,
         images: userProfile.IMAGES,
-        // Parse JSON string fields
+        // Parse JSON string fields - ensure we get arrays not strings
         langues: userProfile.LANGUES ? JSON.parse(userProfile.LANGUES) : {},
-        formations: userProfile.FORMATIONS ? JSON.parse(userProfile.FORMATIONS) : [],
-        formations_en: userProfile.FORMATIONS_EN ? JSON.parse(userProfile.FORMATIONS_EN) : [],
-        expSignificatives: userProfile.EXP_SIGNIFICATIVES ? JSON.parse(userProfile.EXP_SIGNIFICATIVES) : [],
-        expSignificatives_en: userProfile.EXP_SIGNIFICATIVES_EN ? JSON.parse(userProfile.EXP_SIGNIFICATIVES_EN) : [],
+        // NEW: formations and formations_en are already arrays from the relational system
+        formations: userProfile.formations || [],
+        formations_en: userProfile.formations_en || [],
+        // Handle expSignificatives - ensure it's an array
+        expSignificatives: Array.isArray(userProfile.expSignificatives) 
+          ? userProfile.expSignificatives 
+          : (userProfile.expSignificatives ? JSON.parse(userProfile.expSignificatives) : []),
+        // Handle expSignificatives_en - ensure it's an array  
+        expSignificatives_en: Array.isArray(userProfile.expSignificatives_en)
+          ? userProfile.expSignificatives_en
+          : (userProfile.expSignificatives_en ? JSON.parse(userProfile.expSignificatives_en) : []),
+        // NEW: Add competences and expertises associations
+        competences: userProfile.competences || [],
+        expLogicielles: userProfile.expLogicielles || [],
+        expMetiers: userProfile.expMetiers || [],
+        expTechniques: userProfile.expTechniques || [],
         grade: userProfile.GRADE_ID
           ? {
               _id: userProfile.GRADE_ID,
@@ -231,10 +254,13 @@ module.exports.getLoggedInUser = async (req, res, next) => {
       }
       // Add the formatted profile to the response data under the 'profil' key
       userData.profil = formattedProfile
+    } else {
+      // No profile found
     }
 
     res.status(200).json(userData)
   } catch (err) {
+    
     next(err)
   }
 }
@@ -254,7 +280,7 @@ module.exports.logout = async (req, res, next) => {
       message: "Logged out successfully",
     })
   } catch (error) {
-    console.error("Logout error:", error)
+    
     res.status(500).json({
       success: false,
       message: "Logout failed",

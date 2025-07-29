@@ -21,6 +21,12 @@ const { createCollectionActorsUpdateTable } = require("./create-collections-acto
 const { createSavedFiltersTable } = require("./create-saved-filters-table")
 const { createSavedFiltersIndexes } = require("./create-saved-filters-indexes")
 
+// NEW: Experience-related tables
+const { createExperiencesTable } = require("./create-experiences-table")
+const { createProjectsTable } = require("./create-projects-table")
+const { createProjectTasksTable } = require("./create-project-tasks-table")
+const { createFormationsTable } = require("./create-formations-table")
+
 const runMigrations = async () => {
   try {
     // Core tables
@@ -49,10 +55,18 @@ const runMigrations = async () => {
     await createCollectionActorsUseTable()
     await createCollectionActorsUpdateTable()
 
+    // NEW: Experience tables
+    await createExperiencesTable()
+    await createProjectsTable()
+    await createProjectTasksTable()
+    
+    // NEW: Formations table
+    await createFormationsTable()
+
     // Create indexes after all tables are created
     await createSavedFiltersIndexes()
 
-    console.log("✅ All migrations completed successfully")
+    console.log("All migrations completed successfully")
   } catch (error) {
     console.error("❌ Migration failed:", error)
     process.exit(1)

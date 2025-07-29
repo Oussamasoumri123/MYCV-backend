@@ -147,23 +147,47 @@ class Poste {
   static async findAll(searchTerm = '') {
     const conn = await connection();
     try {
-      const result = await conn.execute(
-        `SELECT id, posteName, posteName_en, active, createdAt, updatedAt 
-         FROM postes 
-         WHERE (LOWER(posteName) LIKE :search OR LOWER(posteName_en) LIKE :search)
-         AND active = 1
-         ORDER BY posteName`,
-        { search: `%${searchTerm.toLowerCase()}%` }
-      );
-      
-      return result.rows.map(row => ({
-        _id: row[0],
-        posteName: row[1],
-        posteName_en: row[2],
-        active: row[3],
-        createdAt: row[4],
-        updatedAt: row[5]
-      }));
+      // Try to select numeric_id if it exists, otherwise fallback to UUID only
+      let result;
+      try {
+        result = await conn.execute(
+          `SELECT id, numeric_id, posteName, posteName_en, active, createdAt, updatedAt 
+           FROM postes 
+           WHERE (LOWER(posteName) LIKE :search OR LOWER(posteName_en) LIKE :search)
+           AND active = 1
+           ORDER BY posteName`,
+          { search: `%${searchTerm.toLowerCase()}%` }
+        );
+        // If numeric_id exists, use it as id
+        return result.rows.map(row => ({
+          _id: row[0],
+          id: row[1] !== undefined && row[1] !== null ? row[1] : row[0],
+          posteName: row[2],
+          posteName_en: row[3],
+          active: row[4],
+          createdAt: row[5],
+          updatedAt: row[6]
+        }));
+      } catch (e) {
+        // If numeric_id column does not exist, fallback to old query
+        result = await conn.execute(
+          `SELECT id, posteName, posteName_en, active, createdAt, updatedAt 
+           FROM postes 
+           WHERE (LOWER(posteName) LIKE :search OR LOWER(posteName_en) LIKE :search)
+           AND active = 1
+           ORDER BY posteName`,
+          { search: `%${searchTerm.toLowerCase()}%` }
+        );
+        return result.rows.map(row => ({
+          _id: row[0],
+          id: row[0],
+          posteName: row[1],
+          posteName_en: row[2],
+          active: row[3],
+          createdAt: row[4],
+          updatedAt: row[5]
+        }));
+      }
     } catch (err) {
       throw err;
     } finally {

@@ -17,7 +17,7 @@ const createSavedFiltersTable = async () => {
       )
     `
     await conn.execute(sql)
-    console.log('✅ Table "saved_filters" created with proper CLOB structure')
+    console.log('Table "saved_filters" created with proper CLOB structure')
   } catch (err) {
     if (err.errorNum === 955) {
       console.log('Table "saved_filters" already exists.');

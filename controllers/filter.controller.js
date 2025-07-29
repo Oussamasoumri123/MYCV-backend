@@ -39,7 +39,7 @@ const getAllFilters = async (req, res, next) => {
       filters,
     })
   } catch (error) {
-    console.error("Error getting all filters:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
@@ -52,12 +52,6 @@ const createFilter = async (req, res, next) => {
   try {
     const { filterName, filterData } = req.body
     const creatorId = req.user?.id
-
-    console.log("Create filter request:", {
-      filterName,
-      filterDataType: typeof filterData,
-      creatorId,
-    })
 
     if (!filterName) {
       return res.status(400).json({ error: "Filter name is required" })
@@ -72,13 +66,6 @@ const createFilter = async (req, res, next) => {
     const filterId = uuidv4()
     const filterDataString = JSON.stringify(filterData || {})
 
-    console.log("Inserting filter with:", {
-      id: filterId,
-      filterName,
-      filterDataLength: filterDataString.length,
-      creatorId,
-    })
-
     // Use proper named binding with simple values
     const result = await conn.execute(
       `INSERT INTO saved_filters (id, filterName, filterData, creator_id, createdAt, updatedAt) 
@@ -91,8 +78,6 @@ const createFilter = async (req, res, next) => {
       },
       { autoCommit: true },
     )
-
-    console.log("Filter created successfully:", result.rowsAffected)
 
     // Send response immediately and return to prevent duplicate processing
     res.status(201).json({
@@ -109,7 +94,7 @@ const createFilter = async (req, res, next) => {
 
     return // Prevent any further processing
   } catch (error) {
-    console.error("Error creating filter:", error)
+    
 
     // Only send response if not already sent
     if (!res.headersSent) {
@@ -146,7 +131,7 @@ const deleteFilter = async (req, res, next) => {
       message: "Filter deleted successfully",
     })
   } catch (error) {
-    console.error("Error deleting filter:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
@@ -191,7 +176,7 @@ const updateFilter = async (req, res, next) => {
       message: "Filter updated successfully",
     })
   } catch (error) {
-    console.error("Error updating filter:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
@@ -232,7 +217,7 @@ const getFilterById = async (req, res, next) => {
       filter,
     })
   } catch (error) {
-    console.error("Error getting filter by ID:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
@@ -343,7 +328,7 @@ const applyFilter = async (req, res, next) => {
       countDocs: totalCount,
     })
   } catch (error) {
-    console.error("Error in filter/apply:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
@@ -414,7 +399,7 @@ const getArchivedProfiles = async (req, res, next) => {
       countDocs: totalCount,
     })
   } catch (error) {
-    console.error("Error getting archived profiles:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
@@ -442,7 +427,7 @@ const restoreProfile = async (req, res, next) => {
 
     res.json({ message: "Profile restored successfully" })
   } catch (error) {
-    console.error("Error restoring profile:", error)
+    
     res.status(500).json({ error: "Internal server error" })
   } finally {
     if (conn) await conn.close()
