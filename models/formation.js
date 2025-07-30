@@ -134,8 +134,9 @@ class Formation {
       if (formations && formations.length > 0) {
         for (const formation of formations) {
           // Map frontend field names to backend field names
-          const etablissement = formation.etablissement || formation.type || '';
-          const diplome = formation.diplome || formation.libelle || '';
+          // Prioritize the frontend updated values (type/libelle) over old database values
+          const etablissement = formation.type || formation.etablissement || '';
+          const diplome = formation.libelle || formation.diplome || '';
           
           // Validate required fields
           if (!etablissement || !diplome || etablissement.trim() === '' || diplome.trim() === '') {
