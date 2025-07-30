@@ -191,13 +191,6 @@ module.exports.getLoggedInUser = async (req, res, next) => {
     // NEW: Fetch user's profile
     const userProfile = await getProfileByUserId(userId)
 
-    console.log('DEBUG: getLoggedInUser profile associations:', {
-      competences: userProfile?.competences?.length || 0,
-      expLogicielles: userProfile?.expLogicielles?.length || 0,
-      expMetiers: userProfile?.expMetiers?.length || 0,
-      expTechniques: userProfile?.expTechniques?.length || 0,
-    });
-
     // NEW: If a profile exists, format it and add to the response
     if (userProfile) {
       // Oracle returns column names in uppercase by default

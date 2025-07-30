@@ -1,7 +1,7 @@
 const express = require("express")
 const router = express.Router()
 const { getAllUsers, confirmUser } = require("../models/user")
-const { register, confirmAccount, login, getLoggedInUser, logout } = require("../controllers/user.controller") // Import the confirmAccount function
+const { register, confirmAccount, login, getLoggedInUser, logout, updateUser } = require("../controllers/user.controller") // Import the updateUser function
 const { authenticate } = require("../config/jwt.config")
 
 // Route to get all users
@@ -28,5 +28,8 @@ router.post("/logout", authenticate, logout)
 
 // Route to get logged-in user info with authentication
 router.get("/users/getloggedinuser", authenticate, getLoggedInUser)
+
+// Route to update user details
+router.put("/user/:id", authenticate, updateUser)
 
 module.exports = router

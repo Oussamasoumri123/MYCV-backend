@@ -66,12 +66,51 @@ module.exports.confirmUser = async (activationCode) => {
 module.exports.updateUserById = async (id, userData) => {
   const conn = await connection();
   try {
+    // Build dynamic SQL query based on provided fields
+    const fields = [];
+    const values = { id };
+    
+    // Only include fields that are provided in userData
+    if (userData.prenom !== undefined) {
+      fields.push('prenom = :prenom');
+      values.prenom = userData.prenom;
+    }
+    if (userData.nom !== undefined) {
+      fields.push('nom = :nom');
+      values.nom = userData.nom;
+    }
+    if (userData.email !== undefined) {
+      fields.push('email = :email');
+      values.email = userData.email;
+    }
+    if (userData.pays !== undefined) {
+      fields.push('pays = :pays');
+      values.pays = userData.pays;
+    }
+    if (userData.telephone !== undefined) {
+      fields.push('telephone = :telephone');
+      values.telephone = userData.telephone;
+    }
+    if (userData.type !== undefined) {
+      fields.push('type = :type');
+      values.type = userData.type;
+    }
+    
+    // Always update the timestamp
+    fields.push('updatedAt = CURRENT_TIMESTAMP');
+    
+    // If no fields to update, return false
+    if (fields.length === 1) { // Only timestamp field
+      return false;
+    }
+    
     const updateSQL = `
       UPDATE users
-      SET prenom = :prenom, nom = :nom, email = :email, pays = :pays, telephone = :telephone, type = :type, updatedAt = CURRENT_TIMESTAMP
+      SET ${fields.join(', ')}
       WHERE id = :id
     `;
-    const result = await conn.execute(updateSQL, { ...userData, id });
+    
+    const result = await conn.execute(updateSQL, values);
     await conn.commit();
     return result.rowsAffected > 0;
   } finally {
