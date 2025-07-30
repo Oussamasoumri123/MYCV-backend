@@ -673,6 +673,12 @@ module.exports.updateUserProfile = async (req, res, next) => {
       if (typeof val === 'object' && val.id !== undefined) return val.id;
       return val;
     };
+
+    // Check if poste has changed to automatically reset competences
+    const newPosteId = getId(req.body.poste);
+    const currentPosteId = profile.POSTE_ID;
+    const posteHasChanged = newPosteId !== currentPosteId;
+
     const payload = {
       cvLanguage: req.body.cvLanguage,
       description: req.body.description,
@@ -680,7 +686,7 @@ module.exports.updateUserProfile = async (req, res, next) => {
       langues: JSON.stringify(req.body.langues),
       formations: JSON.stringify(req.body.formations),
       formations_en: JSON.stringify(req.body.formations_en),
-      poste_id: getId(req.body.poste),
+      poste_id: newPosteId,
       grade_id: getId(req.body.grade),
       metier_id: getId(req.body.metier),
       images: req.body.images
@@ -711,50 +717,61 @@ module.exports.updateUserProfile = async (req, res, next) => {
 
     // Update competences and expertises associations
     try {
-      // Handle competences - only update if explicitly provided and is an array with content
-      if (req.body.competences !== undefined && Array.isArray(req.body.competences)) {
-        const competenceIds = req.body.competences.map(comp => {
-          if (typeof comp === 'object') {
-            return comp._id || comp.id; // Handle both MongoDB (_id) and Oracle (id) formats
-          }
-          return comp;
-        }).filter(id => id);
-        await replaceProfileCompetences(profile.ID, competenceIds);
-      }
+      // Handle competences - automatically clear when poste changes, or update if explicitly provided
+      if (posteHasChanged) {
+        // If poste has changed, clear all competences and expertises regardless of request body
+        console.log(`Poste changed from ${currentPosteId} to ${newPosteId}, clearing competences and expertises`);
+        await replaceProfileCompetences(profile.ID, []);
+        await replaceProfileExpertiseLogicielles(profile.ID, []);
+        await replaceProfileExpertiseMetiers(profile.ID, []);
+        await replaceProfileExpertiseTechniques(profile.ID, []);
+      } else {
+        // Only update if explicitly provided and is an array with content
+        if (req.body.competences !== undefined && Array.isArray(req.body.competences)) {
+          const competenceIds = req.body.competences.map(comp => {
+            if (typeof comp === 'object') {
+              return comp._id || comp.id; // Handle both MongoDB (_id) and Oracle (id) formats
+            }
+            return comp;
+          }).filter(id => id);
+          await replaceProfileCompetences(profile.ID, competenceIds);
+        }
 
-      // Handle expertise logicielles - only update if explicitly provided and is an array
-      if (req.body.expLogicielles !== undefined && Array.isArray(req.body.expLogicielles)) {
-        const expertiseIds = req.body.expLogicielles.map(exp => {
-          if (typeof exp === 'object') {
-            return exp._id || exp.id; // Handle both MongoDB (_id) and Oracle (id) formats
-          }
-          return exp;
-        }).filter(id => id);
-        await replaceProfileExpertiseLogicielles(profile.ID, expertiseIds);
-      }
+        // Handle expertise logicielles - only update if explicitly provided and is an array
+        if (req.body.expLogicielles !== undefined && Array.isArray(req.body.expLogicielles)) {
+          const expertiseIds = req.body.expLogicielles.map(exp => {
+            if (typeof exp === 'object') {
+              return exp._id || exp.id; // Handle both MongoDB (_id) and Oracle (id) formats
+            }
+            return exp;
+          }).filter(id => id);
+          await replaceProfileExpertiseLogicielles(profile.ID, expertiseIds);
+        }
 
-      // Handle expertise metiers - only update if explicitly provided and is an array
-      if (req.body.expMetiers !== undefined && Array.isArray(req.body.expMetiers)) {
-        const expertiseIds = req.body.expMetiers.map(exp => {
-          if (typeof exp === 'object') {
-            return exp._id || exp.id; // Handle both MongoDB (_id) and Oracle (id) formats
-          }
-          return exp;
-        }).filter(id => id);
-        await replaceProfileExpertiseMetiers(profile.ID, expertiseIds);
-      }
+        // Handle expertise metiers - only update if explicitly provided and is an array
+        if (req.body.expMetiers !== undefined && Array.isArray(req.body.expMetiers)) {
+          const expertiseIds = req.body.expMetiers.map(exp => {
+            if (typeof exp === 'object') {
+              return exp._id || exp.id; // Handle both MongoDB (_id) and Oracle (id) formats
+            }
+            return exp;
+          }).filter(id => id);
+          await replaceProfileExpertiseMetiers(profile.ID, expertiseIds);
+        }
 
-      // Handle expertise techniques - only update if explicitly provided and is an array
-      if (req.body.expTechniques !== undefined && Array.isArray(req.body.expTechniques)) {
-        const expertiseIds = req.body.expTechniques.map(exp => {
-          if (typeof exp === 'object') {
-            return exp._id || exp.id; // Handle both MongoDB (_id) and Oracle (id) formats
-          }
-          return exp;
-        }).filter(id => id);
-        await replaceProfileExpertiseTechniques(profile.ID, expertiseIds);
+        // Handle expertise techniques - only update if explicitly provided and is an array
+        if (req.body.expTechniques !== undefined && Array.isArray(req.body.expTechniques)) {
+          const expertiseIds = req.body.expTechniques.map(exp => {
+            if (typeof exp === 'object') {
+              return exp._id || exp.id; // Handle both MongoDB (_id) and Oracle (id) formats
+            }
+            return exp;
+          }).filter(id => id);
+          await replaceProfileExpertiseTechniques(profile.ID, expertiseIds);
+        }
       }
     } catch (error) {
+      console.error('Error updating competences/expertises:', error);
       // Expertise associations failed, but continue with profile update
     }
 

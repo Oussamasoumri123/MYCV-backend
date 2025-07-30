@@ -44,6 +44,29 @@ const getAllCompetences = async (req, res, next) => {
   }
 };
 
+const getCompetencesByPoste = async (req, res, next) => {
+  try {
+    const posteId = req.params.posteId;
+    const searchTerm = req.query.search || '';
+    
+    if (!posteId) {
+      return res.status(400).json({ 
+        message: 'Poste ID is required', 
+        success: false 
+      });
+    }
+    
+    const competences = await Competence.findByPoste(posteId, searchTerm);
+    
+    res.json({ 
+      competences,
+      success: true 
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const updateCompetence = async (req, res, next) => {
   try {
     const id = req.params.id;
@@ -96,6 +119,7 @@ const deleteCompetence = async (req, res, next) => {
 module.exports = {
   createCompetence,
   getAllCompetences,
+  getCompetencesByPoste,
   updateCompetence,
   deleteCompetence
 };

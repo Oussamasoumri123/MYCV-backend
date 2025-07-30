@@ -40,6 +40,34 @@ class Competence {
     }
   }
 
+  static async findByPoste(posteId, searchTerm = '') {
+    const sql = `
+      SELECT c.* FROM competences c
+      INNER JOIN poste_competences pc ON c.id = pc.competence_id
+      WHERE pc.poste_id = :posteId
+      AND (LOWER(c.competenceName) LIKE :search OR LOWER(c.competenceName_en) LIKE :search)
+      AND c.active = 1
+      ORDER BY c.competenceName
+    `;
+    const conn = await connection();
+    try {
+      const result = await conn.execute(sql, { 
+        posteId, 
+        search: `%${searchTerm.toLowerCase()}%` 
+      });
+      return result.rows.map(row => ({
+        _id: row[0],
+        competenceName: row[1],
+        competenceName_en: row[2],
+        active: row[3],
+        createdAt: row[4],
+        updatedAt: row[5]
+      }));
+    } finally {
+      await conn.close();
+    }
+  }
+
   static async findById(id) {
     const sql = `SELECT * FROM competences WHERE id = :id AND active = 1`;
     const conn = await connection();
