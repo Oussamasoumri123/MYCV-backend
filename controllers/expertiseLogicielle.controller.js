@@ -44,6 +44,29 @@ const getAllExpertiseLogicielles = async (req, res, next) => {
   }
 };
 
+const getExpertiseLogiciellesByPoste = async (req, res, next) => {
+  try {
+    const { posteId } = req.params;
+    const searchTerm = req.query.search || '';
+    
+    if (!posteId) {
+      return res.status(400).json({
+        message: 'Poste ID is required',
+        success: false
+      });
+    }
+
+    const expertises = await ExpertiseLogicielle.findByPoste(posteId, searchTerm);
+
+    res.json({
+      expertiseLogicielles: expertises,
+      success: true
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const updateExpertiseLogicielle = async (req, res, next) => {
   try {
     const id = req.params.id;
@@ -96,6 +119,7 @@ const deleteExpertiseLogicielle = async (req, res, next) => {
 module.exports = {
   createExpertiseLogicielle,
   getAllExpertiseLogicielles,
+  getExpertiseLogiciellesByPoste,
   updateExpertiseLogicielle,
   deleteExpertiseLogicielle
 };

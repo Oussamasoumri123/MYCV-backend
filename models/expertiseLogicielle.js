@@ -40,6 +40,34 @@ class ExpertiseLogicielle {
     }
   }
 
+  static async findByPoste(posteId, searchTerm = '') {
+    const sql = `
+      SELECT el.* FROM expertise_logicielles el
+      INNER JOIN poste_expertise_logicielles pel ON el.id = pel.expertise_logicielle_id
+      WHERE pel.poste_id = :posteId
+      AND (LOWER(el.expertiseName) LIKE :search OR LOWER(el.expertiseName_en) LIKE :search)
+      AND el.active = 1
+      ORDER BY el.expertiseName
+    `;
+    const conn = await connection();
+    try {
+      const result = await conn.execute(sql, { 
+        posteId, 
+        search: `%${searchTerm.toLowerCase()}%` 
+      });
+      return result.rows.map(row => ({
+        _id: row[0],
+        expertiseName: row[1],
+        expertiseName_en: row[2],
+        active: row[3],
+        createdAt: row[4],
+        updatedAt: row[5]
+      }));
+    } finally {
+      await conn.close();
+    }
+  }
+
   static async findById(id) {
     const sql = `SELECT * FROM expertise_logicielles WHERE id = :id AND active = 1`;
     const conn = await connection();

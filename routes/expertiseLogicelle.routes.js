@@ -5,6 +5,7 @@ const isAdmin = require('../middlewares/isAdmin');
 
 // Public route
 router.get('/expertiseLogicielle/getAllExpertiseLogicielles', expertiseLogicielleController.getAllExpertiseLogicielles);
+router.get('/expertiseLogicielle/byPoste/:posteId', expertiseLogicielleController.getExpertiseLogiciellesByPoste);
 
 // Admin-only routes
 router.post('/expertiseLogicielle/createExpertiseLogicielle', isAdmin, expertiseLogicielleController.createExpertiseLogicielle);

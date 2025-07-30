@@ -44,6 +44,29 @@ const getAllExpertiseTechniques = async (req, res, next) => {
   }
 };
 
+const getExpertiseTechniquesByPoste = async (req, res, next) => {
+  try {
+    const { posteId } = req.params;
+    const searchTerm = req.query.search || '';
+    
+    if (!posteId) {
+      return res.status(400).json({
+        message: 'Poste ID is required',
+        success: false
+      });
+    }
+
+    const expertises = await ExpertiseTechnique.findByPoste(posteId, searchTerm);
+
+    res.json({
+      expertiseTechniques: expertises,
+      success: true
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const updateExpertiseTechnique = async (req, res, next) => {
   try {
     const id = req.params.id;
@@ -96,6 +119,7 @@ const deleteExpertiseTechnique = async (req, res, next) => {
 module.exports = {
   createExpertiseTechnique,
   getAllExpertiseTechniques,
+  getExpertiseTechniquesByPoste,
   updateExpertiseTechnique,
   deleteExpertiseTechnique
 };

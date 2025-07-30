@@ -40,6 +40,34 @@ class ExpertiseMetier {
     }
   }
 
+  static async findByPoste(posteId, searchTerm = '') {
+    const sql = `
+      SELECT em.* FROM expertise_metiers em
+      INNER JOIN poste_expertise_metiers pem ON em.id = pem.expertise_metier_id
+      WHERE pem.poste_id = :posteId
+      AND (LOWER(em.expertiseName) LIKE :search OR LOWER(em.expertiseName_en) LIKE :search)
+      AND em.active = 1
+      ORDER BY em.expertiseName
+    `;
+    const conn = await connection();
+    try {
+      const result = await conn.execute(sql, { 
+        posteId, 
+        search: `%${searchTerm.toLowerCase()}%` 
+      });
+      return result.rows.map(row => ({
+        _id: row[0],
+        expertiseName: row[1],
+        expertiseName_en: row[2],
+        active: row[3],
+        createdAt: row[4],
+        updatedAt: row[5]
+      }));
+    } finally {
+      await conn.close();
+    }
+  }
+
   static async findById(id) {
     const sql = `SELECT * FROM expertise_metiers WHERE id = :id AND active = 1`;
     const conn = await connection();
